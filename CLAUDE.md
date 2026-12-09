@@ -3,7 +3,7 @@
 Base Docker image that ships every language toolchain Judge0 executes
 student submissions in. Built downstream as `judge0/compilers:1.4.0` (the
 upstream artifact) and `newtonschool/judge0-newton-compiler:<git-sha>`
-(Newton's modernised + trimmed artifact, label `0.42`, which is what
+(Newton's modernised + trimmed artifact, label `0.43`, which is what
 `Newton-School/judge0` actually consumes, pinned by commit SHA).
 
 ## What's in the image
@@ -17,8 +17,8 @@ the ESP32-S3 with simulated Wi-Fi and BLE),
 isolate v2,
 man-db (`man` for the Bash lane),
 flex 2.6 + bison 3.8 (`lex` / `yacc`, libfl + liby — compiler-design lab),
-Foundry 1.10.1 (`forge`, `cast`, `anvil`) + solc 0.8.39, forge-std 1.17.0 and
-OpenZeppelin Contracts 5.7.0 sources, ethers 6.17.0, jq (Solidity).
+Foundry 1.10.1 (`forge` only) + solc 0.8.39, forge-std 1.17.0 and
+OpenZeppelin Contracts 5.7.0 sources, jq (Solidity).
 
 Plain text (judge0 id 43) needs no toolchain — handled judge0-side.
 
@@ -121,26 +121,27 @@ Plain text (judge0 id 43) needs no toolchain — handled judge0-side.
   `yywrap()`, `-ly` supplies `main()` + `yyerror()`; link `-ly` before
   `-lfl` so a lex+yacc program without its own `main()` gets liby's
   (calls `yyparse`) rather than libfl's (calls only `yylex`).
-- **Tier 16 is Solidity** (added in 0.42), for judge0 language id 3012.
-  Foundry's `forge`, `cast` and `anvil` (release tarball, under
-  `/usr/local/foundry-<version>/bin`) and a static `solc` (under
-  `/usr/local/solc-<version>/bin`) are linked into `/usr/local/bin`. Each
+- **Tier 16 is Solidity** (added in 0.42, trimmed in 0.43), for judge0
+  language id 3012. Of Foundry's release tarball only `forge` is installed
+  (under `/usr/local/foundry-<version>/bin`): judge0 runs Foundry test
+  files only, so `cast`, `anvil` and ethers are not in the image. `forge`
+  and a static `solc` (under `/usr/local/solc-<version>/bin`) are linked
+  into `/usr/local/bin`. Each
   download is checked against a sha256 written in the Dockerfile, one per
   architecture, so a version bump needs both new values. forge-std and
   OpenZeppelin Contracts are source folders under
   `/usr/local/share/solidity-lib` (isolate mounts `/usr`, not `/opt` or
   `/var`), each with its licence files; each is cloned by tag and the RUN
-  fails if the tag is not at the recorded commit. `ethers` is an `npm install -g`; judge0's helper loads
-  it from the folder next to the `node` binary, because isolate does not
-  pass `NODE_PATH` into the sandbox. `jq` is apt, `apt-mark manual`'d. The
+  fails if the tag is not at the recorded commit. `jq` is apt,
+  `apt-mark manual`'d. The
   project settings (`foundry.toml`) and the scripts that run a submission
   live in judge0 (`db/languages/helpers/newton-solidity-*`), not here. The
   tier's last RUN builds and tests a contract that imports both libraries
-  with `offline = true`. The tier adds 291 MB on amd64 and on arm64, of
-  which Foundry is 251 MB (amd64) and 253 MB (arm64): `docker history` of
-  a local build of Tier 7's Node lines plus this tier on `debian:bookworm`.
+  with `offline = true`. The tier adds 136 MB on amd64 and 134 MB on
+  arm64, of which `forge` is 115 MB: `docker history` of a local build of
+  Tier 7's Node lines plus this tier on `debian:bookworm`.
 
-See `git log` for the 0.26 → 0.42 trim/revive chronology if you need to know
+See `git log` for the 0.26 → 0.43 trim/revive chronology if you need to know
 when a particular toolchain came or went.
 
 ## Repo layout you will care about
@@ -203,13 +204,13 @@ image (45+ min lost to this on the JDK pin in 0.26 — don't recreate it).
 # arm64 native (Mac dev) — ~2-2.5 hrs from scratch
 docker buildx build --platform linux/arm64 \
   -f NewtonDockerFiles/NewtonDockerfile-v2 \
-  -t newtonschool/judge0-newton-compiler:0.42-arm64 \
+  -t newtonschool/judge0-newton-compiler:0.43-arm64 \
   --load .
 
 # amd64 (EC2 / prod) — ~45-75 min on a c6i.4xlarge
 docker buildx build --platform linux/amd64 \
   -f NewtonDockerFiles/NewtonDockerfile-v2 \
-  -t newtonschool/judge0-newton-compiler:0.42 \
+  -t newtonschool/judge0-newton-compiler:0.43 \
   --load .
 ```
 
@@ -222,19 +223,18 @@ drops.
 ```bash
 docker run --rm \
   -v "$PWD/bin:/work/bin:ro" \
-  newtonschool/judge0-newton-compiler:0.42-arm64 \
+  newtonschool/judge0-newton-compiler:0.43-arm64 \
   bash /work/bin/newton-test
 ```
 
-0.42 has 33 cases: C# lanes, CircuitRun Arduino Uno and ESP32-S3 (blink
+0.43 has 31 cases: C# lanes, CircuitRun Arduino Uno and ESP32-S3 (blink
 and Wi-Fi join), `man`, two flex/bison cases (lex-only with `-lfl`;
-lex+yacc calculator with `-ly`), plus three Solidity cases (forge build and
-test with both libraries; anvil with cast; ethers.js loaded without
-`NODE_PATH`).
+lex+yacc calculator with `-ly`), plus one Solidity case (forge build and
+test with both libraries).
 NASM and FreeBASIC are amd64-only upstream and SKIP on arm64. The
 flex/bison cases have no presence guard on purpose — a missing `lex`,
 `yacc`, libfl or liby is a FAIL, never a SKIP (see pitfall #12). The
-Solidity cases have none either.
+Solidity case has none either.
 
 The target is every case PASS. The Uno case's inline `request.json`
 mirrors judge0's `STDIN_CIRCUITRUN_ARDUINO` fixture (judge0
@@ -251,17 +251,16 @@ or missing. All three check for `CIRCUITRUN_EVALUATE_ACCEPTED` via `t`'s
 optional fourth argument (expected output; default `Hello, Newton!`).
 Counts:
 
-- native amd64 (prod): 33 / 0 / 0 expected. 0.39 (`f8f215e`) measured
+- native amd64 (prod): 31 / 0 / 0 expected. 0.39 (`f8f215e`) measured
   27 / 1 / 0 on the build box, the FAIL being CircuitRun's out-of-date
   `request.json`; that case now passes against the same image (below).
 - amd64 emulated on an Apple Silicon Mac: 27 / 1 / 0, measured on the
   published 0.39 image (`e7ffeab5…`). The FAIL is `C# (Mono legacy)`
   aborting in Mono's x86 codegen (`offset == (gint32)offset`), seen only
-  under emulation; Mono passes natively. 0.40, 0.41 and 0.42 not measured.
-- arm64 native: 31 / 0 / 2 expected — not measured for 0.39, 0.40, 0.41 or
-  0.42 (no arm64 image was built). 0.42's three Solidity cases PASS on
-  local builds of Tier 7's Node lines plus Tier 16: arm64 native and amd64
-  under emulation.
+  under emulation; Mono passes natively. 0.40 to 0.43 not measured.
+- arm64 native: 29 / 0 / 2 expected — not measured for 0.39 to 0.43 (no
+  arm64 image was built). 0.43's Solidity case PASSes on local builds of
+  Tier 7's Node lines plus Tier 16: arm64 native and amd64 under emulation.
 
 Don't tag/push if anything fails (except the Mono abort when emulating).
 
@@ -330,8 +329,8 @@ Don't tag/push if anything fails (except the Mono abort when emulating).
   `judge0-newton-compiler:<git-sha>` and `:latest`. The `0.3x` numbering
   below is a documentation convention carried in the Dockerfile's
   `org.opencontainers.image.version` label — it is not what CI pushes.
-- Current label: **`0.42`** (Solidity: Foundry and solc). Earlier:
-  0.25 → 0.41 in this repo's history (0.35/0.36 were skipped here: 0.37 was
+- Current label: **`0.43`** (Solidity: only `forge` from Foundry, no
+  ethers). Earlier: 0.25 → 0.42 in this repo's history (0.35/0.36 were skipped here: 0.37 was
   numbered above a `:0.36` tag judge0 once pinned, so the label never read
   as older than what was deployed).
 - `Newton-School/judge0` pins this image by commit SHA in its
