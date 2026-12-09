@@ -57,6 +57,9 @@
 #   Judge0). LED_BUILTIN is the on-board RGB LED; GPIO48 keeps only its pad
 #   level. For 3009 only the invalid part attrs message changes: it names
 #   its cause once.
+# - 0.42: add Tier 16 — Solidity for judge0 id 3012: Foundry 1.10.1 (forge,
+#   cast, anvil), solc 0.8.39, forge-std 1.17.0 and OpenZeppelin Contracts
+#   5.7.0 sources under /usr/local/share/solidity-lib, ethers 6.17.0, jq.
 # - Newton extras kept: MARS (MIPS), nand2tetris-web-ide.
 #
 # Layer ordering: stable-on-top, volatile-on-bottom.
@@ -76,6 +79,7 @@
 #   Tier 13: CircuitRun Arduino Uno + ESP32-S3, Arduino C++
 #   Tier 14: man pages (man-db) — Bash lane tooling
 #   Tier 15: flex / bison (lex/yacc) + libfl/liby — compiler-design lab
+#   Tier 16: Solidity — Foundry, solc, contract libraries, ethers.js, jq
 #
 # Cache-friendly editing rules:
 #   - Each language's version pin is an ENV directly above its RUN block.
@@ -92,13 +96,13 @@
 #   # arm64 native dev path; uses the default multi-arch Docker Hub dist image digest.
 #   docker buildx build --platform linux/arm64 \
 #     -f compilers/NewtonDockerFiles/NewtonDockerfile-v2 \
-#     -t newtonschool/judge0-newton-compiler:0.41-arm64 \
+#     -t newtonschool/judge0-newton-compiler:0.42-arm64 \
 #     compilers
 #
 #   # amd64 production path; uses the default Docker Hub dist image digest.
 #   docker buildx build --platform linux/amd64 \
 #     -f compilers/NewtonDockerFiles/NewtonDockerfile-v2 \
-#     -t newtonschool/judge0-newton-compiler:0.41 \
+#     -t newtonschool/judge0-newton-compiler:0.42 \
 #     compilers
 #
 ARG CIRCUITRUN_DIST_IMAGE=newtonschool/circuitrun-dist@sha256:60cc31f8109aab215e0bf766fb32d80a6ca8882eeba28f15611abb763dd7dd81
@@ -724,6 +728,88 @@ RUN set -xe \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # ════════════════════════════════════════════════════════════════════════
+# Tier 16 — Solidity: Foundry (forge, cast, anvil), solc, jq, contract
+# libraries, ethers.js. Backs judge0 language id 3012.
+# ════════════════════════════════════════════════════════════════════════
+
+# Foundry (prebuilt release: forge compiles and tests, anvil is the local chain, cast talks to it)
+ENV FOUNDRY_VERSION=1.10.1
+RUN set -xe && \
+    case "${TARGETARCH}" in \
+        amd64) FOUNDRY_SHA256=577ba5548f74748c7e75bd324a98084b8812b1a34001b5c9527c832975ad06bc ;; \
+        arm64) FOUNDRY_SHA256=a040ac0f6ec0953ede57a7a130d46b43f185a5167feb69856e37ef03710b230d ;; \
+        *) echo "unsupported arch: ${TARGETARCH}" && exit 1 ;; \
+    esac && \
+    curl -fSsL "https://github.com/foundry-rs/foundry/releases/download/v${FOUNDRY_VERSION}/foundry_v${FOUNDRY_VERSION}_linux_${TARGETARCH}.tar.gz" -o /tmp/foundry.tar.gz && \
+    echo "${FOUNDRY_SHA256}  /tmp/foundry.tar.gz" | sha256sum -c - && \
+    mkdir -p /usr/local/foundry-${FOUNDRY_VERSION}/bin && \
+    tar -xzf /tmp/foundry.tar.gz -C /usr/local/foundry-${FOUNDRY_VERSION}/bin forge cast anvil && \
+    rm /tmp/foundry.tar.gz && \
+    for tool in forge cast anvil; do \
+        ln -sf /usr/local/foundry-${FOUNDRY_VERSION}/bin/${tool} /usr/local/bin/${tool} && \
+        ${tool} --version | grep -F "Version: ${FOUNDRY_VERSION}" || exit 1; \
+    done
+
+# solc (static release binary; forge is configured to use it and never downloads one)
+ENV SOLC_VERSION=0.8.39
+RUN set -xe && \
+    case "${TARGETARCH}" in \
+        amd64) SOLC_ASSET=solc-static-linux SOLC_SHA256=b8b0642d46838575d3177628b685564b52f51f2aee546cb4dce781951d23c666 ;; \
+        arm64) SOLC_ASSET=solc-static-linux-arm SOLC_SHA256=9dbfa9fe45407d5a0c73a844b0afbc69d5c70ff42867f0334b024218580200e6 ;; \
+        *) echo "unsupported arch: ${TARGETARCH}" && exit 1 ;; \
+    esac && \
+    mkdir -p /usr/local/solc-${SOLC_VERSION}/bin && \
+    curl -fSsL "https://github.com/ethereum/solidity/releases/download/v${SOLC_VERSION}/${SOLC_ASSET}" -o /usr/local/solc-${SOLC_VERSION}/bin/solc && \
+    echo "${SOLC_SHA256}  /usr/local/solc-${SOLC_VERSION}/bin/solc" | sha256sum -c - && \
+    chmod 755 /usr/local/solc-${SOLC_VERSION}/bin/solc && \
+    ln -sf /usr/local/solc-${SOLC_VERSION}/bin/solc /usr/local/bin/solc && \
+    solc --version | grep -F "Version: ${SOLC_VERSION}+"
+
+# Contract libraries (sources only, under /usr because isolate mounts /usr but not /opt or /var).
+# A tag can be moved, so each clone must be at the commit recorded here.
+ENV FORGE_STD_VERSION=1.17.0 \
+    FORGE_STD_COMMIT=f3dae6e6ee381f25eb6a246f7da9b85c91a68219 \
+    OPENZEPPELIN_CONTRACTS_VERSION=5.7.0 \
+    OPENZEPPELIN_CONTRACTS_COMMIT=cab19933c33c2ad1d4c7a84864a3601dddfd16f3
+RUN set -xe && \
+    git clone --depth 1 --branch "v${FORGE_STD_VERSION}" https://github.com/foundry-rs/forge-std.git /tmp/forge-std && \
+    test "$(git -C /tmp/forge-std rev-parse HEAD)" = "${FORGE_STD_COMMIT}" && \
+    git clone --depth 1 --branch "v${OPENZEPPELIN_CONTRACTS_VERSION}" https://github.com/OpenZeppelin/openzeppelin-contracts.git /tmp/openzeppelin-contracts && \
+    test "$(git -C /tmp/openzeppelin-contracts rev-parse HEAD)" = "${OPENZEPPELIN_CONTRACTS_COMMIT}" && \
+    mkdir -p /usr/local/share/solidity-lib/forge-std /usr/local/share/solidity-lib/openzeppelin-contracts && \
+    cp -r /tmp/forge-std/src /tmp/forge-std/LICENSE-MIT /tmp/forge-std/LICENSE-APACHE /usr/local/share/solidity-lib/forge-std/ && \
+    cp -r /tmp/openzeppelin-contracts/contracts /tmp/openzeppelin-contracts/LICENSE /usr/local/share/solidity-lib/openzeppelin-contracts/ && \
+    rm -rf /tmp/forge-std /tmp/openzeppelin-contracts
+
+# ethers.js (for test cases written in Node) and jq (judge0's helper scripts read forge's JSON with it)
+ENV ETHERS_VERSION=6.17.0
+RUN set -xe && \
+    npm install -g --unsafe-perm ethers@${ETHERS_VERSION} && \
+    npm cache clean --force && \
+    test "$(node -p "require('ethers').version")" = "${ETHERS_VERSION}" && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends jq && \
+    apt-mark manual jq && \
+    jq --version && \
+    command -v taskset && \
+    apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# Offline build and test of a contract that uses both libraries, with the settings judge0 uses.
+RUN set -xe && \
+    mkdir -p /tmp/solidity-selftest/src /tmp/solidity-selftest/test && cd /tmp/solidity-selftest && \
+    ln -s /usr/local/share/solidity-lib lib && \
+    printf '%s\n' '[profile.default]' 'solc = "/usr/local/bin/solc"' 'offline = true' \
+        'remappings = ["forge-std/=lib/forge-std/src/", "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/"]' > foundry.toml && \
+    printf '%s\n' '// SPDX-License-Identifier: MIT' 'pragma solidity ^0.8.20;' \
+        'import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";' \
+        'contract Coin is ERC20 { constructor() ERC20("Coin", "CN") { _mint(msg.sender, 42); } }' > src/Coin.sol && \
+    printf '%s\n' '// SPDX-License-Identifier: MIT' 'pragma solidity ^0.8.20;' \
+        'import {Test} from "forge-std/Test.sol";' 'import {Coin} from "../src/Coin.sol";' \
+        'contract CoinTest is Test { function test_Supply() public { assertEq(new Coin().totalSupply(), 42); } }' > test/Coin.t.sol && \
+    forge test && \
+    cd / && rm -rf /tmp/solidity-selftest /root/.foundry /root/.svm
+
+# ════════════════════════════════════════════════════════════════════════
 # Final wiring
 # ════════════════════════════════════════════════════════════════════════
 
@@ -732,4 +818,4 @@ ENV PATH="/usr/local/dotnet-sdk:/usr/local/openjdk-21/bin:/usr/local/bin:/usr/lo
 LABEL maintainer="Gaurav Kapatia <gkapatia@newtonschool.co>" \
       org.opencontainers.image.source="https://github.com/Newton-School/compilers" \
       org.opencontainers.image.description="Newton School Judge0 compilers image (v2, modernised, trimmed)" \
-      org.opencontainers.image.version="0.41"
+      org.opencontainers.image.version="0.42"
