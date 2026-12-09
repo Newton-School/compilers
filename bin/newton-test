@@ -5,7 +5,7 @@
 # Runs a tiny "Hello, Newton!" program for every language and reports
 # PASS/FAIL. Designed to be run inside the built container:
 #
-#   docker run --rm -it newtonschool/judge0-newton-compiler:0.42-arm64 \
+#   docker run --rm -it newtonschool/judge0-newton-compiler:0.43-arm64 \
 #     bash /work/bin/newton-test
 #
 # Exits non-zero if any language fails, and prints a summary.
@@ -31,6 +31,8 @@
 # also checks the run writes network.json.
 # 0.42: added Solidity coverage (judge0 id 3012): forge build and test,
 # anvil with cast, ethers.js — fails, never skips, when a tool is missing.
+# 0.43: dropped the anvil with cast and ethers.js cases (the image keeps
+# only forge from Foundry and has no ethers).
 #
 set -u
 
@@ -657,9 +659,9 @@ fi
 # ────────────────────────────────────────────────────────────────────────
 section "Solidity (Foundry)"
 # ────────────────────────────────────────────────────────────────────────
-# No `command -v` guard on purpose: a missing forge, cast, anvil, solc, jq
-# or library must FAIL here, never SKIP. Each body echoes "$EXPECTED" only
-# when its own check passes. The project is laid out the way judge0 lane
+# No `command -v` guard on purpose: a missing forge, solc, jq or library
+# must FAIL here, never SKIP. The body echoes "$EXPECTED" only when its
+# check passes. The project is laid out the way judge0 lane
 # 3012 (newton-solidity-build) does it: lib/ is a link to the image's
 # library folder and solc is the image's, with no network.
 SOLIDITY_PROJECT="
@@ -693,28 +695,6 @@ EOF
     got=\"\$(jq -r '[.[].test_results[].status] | join(\",\")' result.json)\"
     [[ \"\$got\" == Success ]] || { printf 'want: Success\ngot:  %s\n' \"\$got\"; exit 1; }
     echo '$EXPECTED'"
-
-# anvil is the local chain a lane 3012 test case can run next to; cast
-# deploys the compiled contract to it and reads it back.
-t "Solidity local chain (anvil + cast)" solidity-chain "$SOLIDITY_PROJECT
-    forge build > build.log 2>&1 || { cat build.log; exit 1; }
-    anvil --port 8545 --config-out chain.json > anvil.log 2>&1 &
-    trap 'kill %1' EXIT
-    for _ in \$(seq 1 100); do [[ -s chain.json ]] && cast block-number --rpc-url http://127.0.0.1:8545 > /dev/null 2>&1 && break; sleep 0.1; done
-    key=\"\$(jq -r '.private_keys[0]' chain.json)\"
-    coin=\"\$(cast send --rpc-url http://127.0.0.1:8545 --private-key \"\$key\" --json --create \"\$(jq -r .bytecode.object out/Coin.sol/Coin.json)\" | jq -r .contractAddress)\"
-    got=\"\$(cast call --rpc-url http://127.0.0.1:8545 \"\$coin\" 'totalSupply()(uint256)')\"
-    [[ \"\$got\" == 42 ]] || { printf 'want: 42\ngot:  %s\n' \"\$got\"; cat anvil.log; exit 1; }
-    echo '$EXPECTED'"
-
-# isolate does not pass NODE_PATH into the sandbox, so lane 3012 loads
-# ethers from the folder next to the node binary; this does the same.
-t "Solidity ethers.js (Node, without NODE_PATH)" solidity-ethers "
-    env -u NODE_PATH node -e \"
-        const path = require('path');
-        const { ethers } = require('module').createRequire(path.join(path.dirname(process.execPath), '../lib/'))('ethers');
-        console.log(ethers.parseEther('1') === 10n ** 18n ? '$EXPECTED' : 'ethers ' + ethers.version);
-    \""
 
 # ────────────────────────────────────────────────────────────────────────
 section "Sandbox"
