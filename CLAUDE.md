@@ -153,7 +153,7 @@ when a particular toolchain came or went.
 │   ├── NewtonDockerfile-v1             # 0.25 production: layered on judge0/compilers:1.4.0
 │   └── NewtonDockerfile-v2             # 0.26+ production: standalone on bookworm — USE THIS
 ├── bin/
-│   ├── newton-test                     # 33-case smoke test (must pass before tagging)
+│   ├── newton-test                     # 31-case smoke test (must pass before tagging)
 │   ├── run-tests / debug-tests         # upstream tests, mostly unused
 ├── extra/                              # upstream "extra" flavour, ignored
 ├── slim/                               # upstream "slim" flavour, ignored
@@ -330,9 +330,9 @@ Don't tag/push if anything fails (except the Mono abort when emulating).
   below is a documentation convention carried in the Dockerfile's
   `org.opencontainers.image.version` label — it is not what CI pushes.
 - Current label: **`0.43`** (Solidity: only `forge` from Foundry, no
-  ethers). Earlier: 0.25 → 0.42 in this repo's history (0.35/0.36 were skipped here: 0.37 was
-  numbered above a `:0.36` tag judge0 once pinned, so the label never read
-  as older than what was deployed).
+  ethers). Earlier: 0.25 → 0.42 in this repo's history (0.35/0.36 were
+  skipped here: 0.37 was numbered above a `:0.36` tag judge0 once pinned,
+  so the label never read as older than what was deployed).
 - `Newton-School/judge0` pins this image by commit SHA in its
   `NewtonDockerfile` `FROM` line (e.g. `judge0-newton-compiler:f8f215e…`
   = label 0.39), so a label bump here changes nothing in prod until judge0
