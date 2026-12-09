@@ -777,8 +777,8 @@ RUN set -xe && \
     git clone --depth 1 --branch "v${OPENZEPPELIN_CONTRACTS_VERSION}" https://github.com/OpenZeppelin/openzeppelin-contracts.git /tmp/openzeppelin-contracts && \
     test "$(git -C /tmp/openzeppelin-contracts rev-parse HEAD)" = "${OPENZEPPELIN_CONTRACTS_COMMIT}" && \
     mkdir -p /usr/local/share/solidity-lib/forge-std /usr/local/share/solidity-lib/openzeppelin-contracts && \
-    cp -r /tmp/forge-std/src /usr/local/share/solidity-lib/forge-std/src && \
-    cp -r /tmp/openzeppelin-contracts/contracts /usr/local/share/solidity-lib/openzeppelin-contracts/contracts && \
+    cp -r /tmp/forge-std/src /tmp/forge-std/LICENSE-MIT /tmp/forge-std/LICENSE-APACHE /usr/local/share/solidity-lib/forge-std/ && \
+    cp -r /tmp/openzeppelin-contracts/contracts /tmp/openzeppelin-contracts/LICENSE /usr/local/share/solidity-lib/openzeppelin-contracts/ && \
     rm -rf /tmp/forge-std /tmp/openzeppelin-contracts
 
 # ethers.js (for test cases written in Node) and jq (judge0's helper scripts read forge's JSON with it)

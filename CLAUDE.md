@@ -129,8 +129,8 @@ Plain text (judge0 id 43) needs no toolchain — handled judge0-side.
   architecture, so a version bump needs both new values. forge-std and
   OpenZeppelin Contracts are source folders under
   `/usr/local/share/solidity-lib` (isolate mounts `/usr`, not `/opt` or
-  `/var`); each is cloned by tag and the RUN fails if the tag is not at the
-  recorded commit. `ethers` is an `npm install -g`; judge0's helper loads
+  `/var`), each with its licence files; each is cloned by tag and the RUN
+  fails if the tag is not at the recorded commit. `ethers` is an `npm install -g`; judge0's helper loads
   it from the folder next to the `node` binary, because isolate does not
   pass `NODE_PATH` into the sandbox. `jq` is apt, `apt-mark manual`'d. The
   project settings (`foundry.toml`) and the scripts that run a submission
@@ -152,7 +152,7 @@ when a particular toolchain came or went.
 │   ├── NewtonDockerfile-v1             # 0.25 production: layered on judge0/compilers:1.4.0
 │   └── NewtonDockerfile-v2             # 0.26+ production: standalone on bookworm — USE THIS
 ├── bin/
-│   ├── newton-test                     # 30-case smoke test (must pass before tagging)
+│   ├── newton-test                     # 33-case smoke test (must pass before tagging)
 │   ├── run-tests / debug-tests         # upstream tests, mostly unused
 ├── extra/                              # upstream "extra" flavour, ignored
 ├── slim/                               # upstream "slim" flavour, ignored
